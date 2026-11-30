@@ -217,3 +217,103 @@ def test_due_today_recommendation_uses_task_count_evidence():
     assert len(result) == 1
     assert "3" in result[0]["message"]
     assert "today" in result[0]["message"].lower()
+
+
+def test_generate_preserves_priority_order():
+    service = RecommendationService()
+
+    signals = [
+        {
+            "type": "due_today",
+            "severity": "high",
+            "message": "Tasks are due today.",
+            "evidence": {"tasks_due_today": 3},
+            "priority_score": 3.6,
+        },
+        {
+            "type": "task_pressure",
+            "severity": "medium",
+            "message": "High task pressure.",
+            "evidence": {"pending_tasks": 6},
+            "priority_score": 2.0,
+        },
+        {
+            "type": "low_goal_progress",
+            "severity": "low",
+            "message": "Low goal progress.",
+            "evidence": {
+                "active_goals": 2,
+                "average_progress": 20,
+            },
+            "priority_score": 1.0,
+        },
+    ]
+
+    result = service.generate(signals)
+
+    assert len(result) == 3
+
+    assert [
+        item["source_signal"] for item in result
+    ] == [
+        "due_today",
+        "task_pressure",
+        "low_goal_progress",
+    ]
+
+    assert [
+        item["priority"] for item in result
+    ] == [3.6, 2.0, 1.0]
+
+
+def test_generate_preserves_priority_score_for_each_signal():
+    service = RecommendationService()
+
+    signals = [
+        {
+            "type": "habit_consistency",
+            "severity": "medium",
+            "message": "Low habit consistency.",
+            "evidence": {
+                "active_habits": 3,
+                "consistency_rate": 40,
+            },
+            "priority_score": 1.8,
+        },
+        {
+            "type": "task_completion",
+            "severity": "high",
+            "message": "Low task completion.",
+            "evidence": {
+                "created_tasks": 10,
+                "completion_rate": 40,
+            },
+            "priority_score": 2.7,
+        },
+    ]
+
+    result = service.generate(signals)
+
+    assert result[0]["priority"] == 1.8
+    assert result[1]["priority"] == 2.7
+
+    assert result[0]["source_signal"] == "habit_consistency"
+    assert result[1]["source_signal"] == "task_completion"
+
+
+def test_generate_recommendation_without_priority_uses_zero():
+    service = RecommendationService()
+
+    signals = [
+        {
+            "type": "task_pressure",
+            "severity": "high",
+            "message": "High task pressure.",
+            "evidence": {"pending_tasks": 10},
+        }
+    ]
+
+    result = service.generate(signals)
+
+    assert len(result) == 1
+    assert result[0]["priority"] == 0

@@ -394,3 +394,140 @@ def test_signal_returning_after_disappearing_creates_new_recommendation():
     assert len(result["recommendations"]) == 1
     assert result["recommendations"][0]["id"] == "new-recommendation-id"
     assert service.recommendation_repository.create.call_count == 2
+
+
+def test_intelligence_prioritizes_multiple_signals_before_generation():
+    (
+        service,
+        user_id,
+        context,
+        prioritized_signals,
+        generated_recommendation,
+        ai_response,
+    ) = create_test_service()
+
+    signals = [
+        {
+            "type": "task_pressure",
+            "severity": "high",
+            "message": "High task pressure",
+            "source": "tasks",
+            "evidence": {"pending_tasks": 10},
+            "confidence": 1.0,
+        },
+        {
+            "type": "low_goal_progress",
+            "severity": "medium",
+            "message": "Low goal progress",
+            "source": "goals",
+            "evidence": {
+                "active_goals": 2,
+                "average_progress": 20,
+            },
+            "confidence": 1.0,
+        },
+    ]
+
+    prioritized = [
+        {**signals[0], "priority_score": 3.0},
+        {**signals[1], "priority_score": 2.0},
+    ]
+
+    service.context_service.get_user_context.return_value["analysis"][
+        "signals"
+    ] = signals
+
+    service.prioritization_service.prioritize.return_value = prioritized
+
+    service.recommendation_service.generate.return_value = [
+        {
+            "type": "task_management",
+            "title": "Reduce pending tasks",
+            "message": "Review pending tasks.",
+            "reason": "High task pressure",
+            "source_signal": "task_pressure",
+            "priority": 3.0,
+        },
+        {
+            "type": "goal_management",
+            "title": "Review goal progress",
+            "message": "Work on your goals.",
+            "reason": "Low goal progress",
+            "source_signal": "low_goal_progress",
+            "priority": 2.0,
+        },
+    ]
+
+    service.recommendation_repository.create.side_effect = [
+        SimpleNamespace(
+            id="task-rec",
+            recommendation_type="task_management",
+            title="Reduce pending tasks",
+            message="Review pending tasks.",
+            reason="High task pressure",
+            source_signal="task_pressure",
+            priority=3.0,
+            status="generated",
+        ),
+        SimpleNamespace(
+            id="goal-rec",
+            recommendation_type="goal_management",
+            title="Review goal progress",
+            message="Work on your goals.",
+            reason="Low goal progress",
+            source_signal="low_goal_progress",
+            priority=2.0,
+            status="generated",
+        ),
+    ]
+
+    result = service.generate(user_id)
+
+    service.prioritization_service.prioritize.assert_called_once_with(
+        signals
+    )
+
+    service.recommendation_service.generate.assert_called_once_with(
+        prioritized
+    )
+
+    assert result["prioritized_signals"] == prioritized
+
+    assert [
+        item["source_signal"] for item in result["recommendations"]
+    ] == ["task_pressure", "low_goal_progress"]
+
+    assert [
+        item["priority"] for item in result["recommendations"]
+    ] == [3.0, 2.0]
+
+
+def test_intelligence_passes_prioritized_signals_to_ai():
+    (
+        service,
+        user_id,
+        context,
+        prioritized_signals,
+        generated_recommendation,
+        ai_response,
+    ) = create_test_service()
+
+    service.recommendation_repository.create.return_value = (
+        SimpleNamespace(
+            id="recommendation-id",
+            recommendation_type="task_management",
+            title="Reduce pending tasks",
+            message="Review pending tasks.",
+            reason="High task pressure",
+            source_signal="task_pressure",
+            priority=3.0,
+            status="generated",
+        )
+    )
+
+    result = service.generate(user_id)
+
+    ai_input = service.ai_service.generate_response.call_args.args[0]
+
+    assert ai_input["prioritized_signals"] == prioritized_signals
+    assert ai_input["recommendations"] == result["recommendations"]
