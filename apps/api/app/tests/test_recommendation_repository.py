@@ -186,3 +186,27 @@ def test_update_recommendation_status_for_missing_recommendation(test_user):
     assert updated is None
 
     db.close()
+
+
+def test_update_status_does_not_change_priority(test_user):
+    db = TestSessionLocal()
+    repository = RecommendationRepository(db)
+
+    recommendation = repository.create(
+        user_id=test_user.id,
+        recommendation_type="task_management",
+        title="Reduce pending tasks",
+        message="Review your pending tasks.",
+        priority=2.4,
+    )
+
+    updated = repository.update_status(
+        recommendation.id,
+        "accepted",
+    )
+
+    assert updated is not None
+    assert updated.status == "accepted"
+    assert updated.priority == 2.4
+
+    db.close()

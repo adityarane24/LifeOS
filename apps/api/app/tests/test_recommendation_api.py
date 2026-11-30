@@ -214,3 +214,41 @@ def test_get_empty_user_recommendations(client, test_user):
     data = response.json()
 
     assert data == []
+
+
+def test_update_recommendation_rejects_invalid_status(
+    client,
+    test_user,
+):
+    recommendation_id = create_test_recommendation(test_user)
+
+    response = client.patch(
+        f"/api/v1/recommendations/{recommendation_id}",
+        json={"status": "completed"},
+    )
+
+    assert response.status_code == 422
+
+
+def test_update_recommendation_preserves_priority(
+    client,
+    test_user,
+):
+    recommendation_id = create_test_recommendation(test_user)
+
+    response = client.patch(
+        f"/api/v1/recommendations/{recommendation_id}",
+        json={"status": "accepted"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "accepted"
+    assert response.json()["priority"] == 0.9
+
+    fetched = client.get(
+        f"/api/v1/recommendations/{recommendation_id}"
+    )
+
+    assert fetched.status_code == 200
+    assert fetched.json()["priority"] == 0.9
+    assert fetched.json()["status"] == "accepted"

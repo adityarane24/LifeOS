@@ -1,3 +1,4 @@
+
 # ---------------------------------------------------------
 # Recommendation API Schemas
 # ---------------------------------------------------------
@@ -7,9 +8,10 @@
 # ---------------------------------------------------------
 
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 
 # ---------------------------------------------------------
@@ -58,7 +60,4 @@ class RecommendationStatusUpdate(BaseModel):
     recommendation.
     """
 
-    status: str = Field(
-        min_length=1,
-        max_length=50,
-    )
+    status: Literal["accepted", "dismissed"]
